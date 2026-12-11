@@ -32,11 +32,11 @@ theorem Eq'.symm {α : Type} {a b : α} (h : Eq' a b) : Eq' b a :=
   Eq'.rec Eq'.refl h
 
 theorem Eq'.trans {α : Type} {a b c : α} (h₁ : Eq' a b) (h₂ : Eq' b c) : Eq' a c :=
-  sorry
+  Eq'.rec h₁ h₂
 
 theorem Eq'.congrArg {α β : Type} {a₁ a₂ : α}
     (f : α → β) (h : Eq' a₁ a₂) : Eq' (f a₁) (f a₂) :=
-  sorry
+  Eq'.rec Eq'.refl h
 
 #print Eq
 #check rfl
@@ -89,7 +89,7 @@ section rw
 end rw
 
 /- simp -/
-/- https://leanprover-community.github.io/extras/simp.html -/
+/- https://leanprover-community.gi\thub.io/extras/simp.html -/
 
 section simp
   variable (a b c : Nat)
@@ -162,7 +162,7 @@ section calc'
       _ < d     := h3
 
   example (x y : Int): (x - y) * (x + y) = x^2 - y^2 := by
-    sorry
+    grind
 
 end calc'
 
@@ -226,29 +226,190 @@ end induction
 -/
 section hw
   -- Define sumTo n k := 1 + ... + n
-  def sumTo (n : Nat) : Nat := sorry
+  def sumTo (n : Nat) : Nat := by
+    cases n
+    case zero => exact Nat.zero
+    case succ m =>
+      have hp : Nat := Nat.succ m + sumTo m
+      exact hp
 
   theorem gauss :
       ∀ n : Nat, 2 * sumTo n = n * (n + 1) := by
-    sorry
+        intro m
+        induction m
+        case zero => rw [sumTo]; rfl
+        case succ k ih =>
+          have h : 2 * sumTo k + 2 * (k + 1) =
+            k * (k + 1) + 2 * (k + 1) := by
+            rw [ih];
+          have h1 : sumTo (Nat.succ k) = Nat.succ k + sumTo k := by
+            rw [sumTo];
+          have h2 : (k + 1) * (k + 2) = k * (k + 1) + 2 * (k + 1) := by
+            rw[← Nat.add_mul, Nat.mul_comm]
+          rw[h1, h2, ←ih, ←Nat.mul_add, Nat.add_comm]
+
+
+
+
+#check Nat.add_mul
+#check Nat.mul_add
+#check Nat.add_le_add_left
+
+  theorem aux (n : Nat) :
+    (n + 5) * (n + 6) ≤ 2 ^ (n + 5) := by
+      induction n
+      case zero => simp
+      case succ m ih =>
+        have h : 2 ≤ m + 5 := by
+          simp
+        have hh : m + 7 ≤ 2 * (m + 5) := by
+          rw[Nat.two_mul]; exact Nat.add_le_add_left h (m + 5)
+        calc
+          (m + 6) * (m + 7) ≤ (m + 6) * (2 * (m + 5)) :=
+            Nat.mul_le_mul_left (m + 6) hh
+          _ = 2 * ((m + 5) * (m + 6)) := by
+            rw[Nat.mul_left_comm (m + 6) 2 (m + 5), Nat.mul_comm (m + 6) (m + 5)]
+          _ ≤ 2 * 2^(m + 5) := Nat.mul_le_mul_left 2 ih
+          _ = 2^(m + 6) := by
+            rw[Nat.pow_succ 2 (m + 5), Nat.mul_comm 2]
+
+
+
+
+#check Nat.two_mul
+#check Nat.add_le_add_left
+#check Nat.mul_le_mul_left
+#check Nat.div_mul_le_self
+#check Nat.mul_left_comm
+#check Nat.pow_succ
+#check Nat.le_trans
+
 
   theorem exp_growth :
       ∀ k : Nat, ∃ N : Nat, ∀ n : Nat, N ≤ n → n^k ≤ 2^n := by
-    sorry
+        intro k
+        -- n^k ≤ (2^q)^k ≤ 2^n, so q := floor.(n / (k + 1)), n < (k + 1)(q + 1)
+        -- suppose q ≥ k + 1, this implies that n < q(q + 1). We win, if we prove that q(q + 1) ≤ 2^q
+        -- this is true for q = 1 and q ≥ 5. N := (k + 1)(k + 5)
+
+        -- What we do. Fix N = (k + 1) * (k + 5), after that we show that
+        --  n ≤ (k + 1) (q + 1) < q (q + 1)
+        apply Exists.intro ((k + 1) * (k + 5))
+        intro n hn
+        let q := n / (k + 1)
+        have hq : k + 5 ≤ q := by
+          apply (Nat.le_div_iff_mul_le (Nat.succ_pos k)).2
+          rw [Nat.mul_comm (k + 5) (k + 1)]
+          exact hn
+        have hlt : n ≤ (k + 1) * (q + 1) :=
+          Nat.le_of_lt (Nat.lt_mul_div_succ n (Nat.succ_pos k))
+        have hqk : k + 1 ≤ q := by
+          calc
+            k + 1 ≤ k + 5 := by
+              have h : 1 ≤ 5 := by simp
+              exact Nat.add_le_add_left h k
+            _ ≤ q := hq
+        have hnprod : n ≤ q * (q + 1) := by
+          calc
+            n ≤ (k + 1) * (q + 1) := hlt
+            _ ≤ q * (q + 1) := by exact Nat.mul_le_mul_right (q + 1) hqk
+        have h5 : q ≥ 5 := by
+          calc
+            5 ≤ k + 5 := by exact Nat.le_add_left 5 k
+            _ ≤ q := hq
+        have hpoly : q * (q + 1) ≤ 2^q := by
+          have q_rew : (q - 5) + 5 = q := by exact Nat.sub_add_cancel h5
+          rw [←q_rew]
+          exact aux (q - 5)
+        have hnq : n ≤ 2^q := by
+          exact Nat.le_trans hnprod hpoly
+        have hqk : q * k ≤ n := by
+          calc
+            q * k ≤ q * (k + 1) := by exact Nat.le.intro rfl
+            _ ≤ n := by exact Nat.div_mul_le_self n (k + 1)
+        calc
+          n^k ≤ (2^q)^k := by exact Nat.pow_le_pow_left hnq k
+          _ = 2^(q * k) := by rw [Nat.pow_mul]
+          _ ≤ 2^n := Nat.pow_le_pow_right (by simp) hqk
+
+
+
 
   -- Might be useful:
   #check Nat.mul_mod_right
   #check Nat.mul_mod
   #check Nat.dvd_of_mod_eq_zero
+  #print Nat.dvd_of_mod_eq_zero
   #check Nat.mod_two_eq_zero_or_one
   #check Nat.strongRecOn
+  #check Nat.le_div_iff_mul_le
 
   theorem sqrtTwoStep :
       ∀ a b : Nat, a ^ 2 = 2 * b ^ 2 →
       ∃ c : Nat, a = 2 * c ∧ b ^ 2 = 2 * c ^ 2 := by
-    sorry
+        intro a b h
+        have ha : a % 2 = 0 := by
+          have hsquare : a^2 % 2 = 0 := by
+            rw [h]
+            exact Nat.mul_mod_right 2 (b ^ 2)
+          cases Nat.mod_two_eq_zero_or_one a with
+          | inl hev => exact hev
+          | inr hodd =>
+            have hoddSquare : a ^ 2 % 2 = 1 := by
+              rw [Nat.pow_two, Nat.mul_mod, hodd]
+            rw [hsquare] at hoddSquare
+            contradiction
+        have hd : 2 ∣ a := by
+          exact Nat.dvd_of_mod_eq_zero ha
+        cases hd with
+        | intro c hc =>
+          apply Exists.intro c
+          apply And.intro
+          exact hc
+          have hbc : 2 * b ^ 2 = 2 * (2 * c ^ 2) := by
+            calc
+              2 * b ^ 2 = a ^ 2 := h.symm
+              _ = (2 * c) ^ 2 := by rw [hc]
+              _ = 2 * (2 * c ^ 2) := by
+                rw [Nat.mul_pow, ← Nat.mul_assoc]
+          exact Nat.eq_of_mul_eq_mul_left (by simp : 0 < 2) hbc
+
+
 
   theorem sqrtTwoIrrational: ∀ a b : Nat, 0 < b → a^2 ≠ 2 * b^2 := by
-    sorry
+    intro a b hb h
+    let NoSolution (d : Nat) : Prop :=
+      ∀ x : Nat, 0 < d → x ^ 2 ≠ 2 * d ^ 2
+    have inductionStep (d : Nat)
+        (ih : ∀ c : Nat, c < d → NoSolution c) : NoSolution d := by
+      intro x hd hx
+      cases sqrtTwoStep x d hx with
+      | intro c hc =>
+        have hdc : d ^ 2 = 2 * c ^ 2 := hc.2
+        have hcpos : 0 < c := by
+          cases c with
+          | zero =>
+            simp at hdc
+            rw [hdc] at hd
+            contradiction
+          | succ k => simp
+        have hcd : c < d := by
+          apply Nat.lt_of_not_ge
+          intro hle
+          have hsquares : d ^ 2 ≤ c ^ 2 := Nat.pow_le_pow_left hle 2
+          rw [hdc, Nat.mul_comm 2, Nat.mul_two] at hsquares
+          have hc1 : 1 ≤ c := hcpos
+          have hc2 : 1 ≤ c ^ 2 := Nat.pow_le_pow_left hc1 2
+          have himpossible : c ^ 2 < c ^ 2 := by
+            calc
+              c ^ 2 + 1 ≤ c ^ 2 + c ^ 2 := Nat.add_le_add_left hc2 _
+              _ ≤ c ^ 2 := hsquares
+          simp at himpossible
+
+        have noSolutionAtC : NoSolution c := ih c hcd
+        exact noSolutionAtC d hcpos hdc
+
+    have noSolutionAtB : NoSolution b := Nat.strongRecOn b inductionStep
+    exact noSolutionAtB a hb h
 
 end hw

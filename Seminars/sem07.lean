@@ -197,7 +197,7 @@ theorem big_list_sum : (List.range 1_001).sum = 500_500 := by
 
 #check sorryAx
 
-theorem bad : False := sorry
+--theorem bad : False := sorry
 
 #print axioms bad
 
@@ -239,16 +239,44 @@ Additional axioms:
 # Exercises
 -/
 
+
 section hw
+
+#check Function.Surjective
+#print Unit
+#print Nonempty
+#check Classical.choice
+#print Function.Surjective
+
   noncomputable example {f : α → β} (hf : Function.Surjective f) :
       {g : β → α // Function.RightInverse g f} := by
-    sorry
+        let ImA (b : β) := {a : α // f a = b}
+        have hA (b : β) : Nonempty (ImA b) :=
+          let ⟨a, ha⟩ := hf b
+          ⟨⟨a, ha⟩⟩
+        let elem (b : β) : ImA b := Classical.choice (hA b)
+        let g (b : β): α := (elem b).val
+        have h (b : β) : f (g b) = b := by
+          exact (elem b).property
+        exact ⟨g, h⟩
+
 
   def choice_from_surjective_right_inverse {α : Type}
       (h : ∀ {α β : Type}  {f : α → β}, Function.Surjective f →
           {g : β → α // Function.RightInverse g f}) :
       Nonempty α → α := by
-    sorry
+        intro ha
+        let f : α → Unit := fun _ => ()
+        have hf : Function.Surjective f := by
+            intro u
+            cases u
+            cases ha with
+            | intro a => exact ⟨a, rfl⟩
+        let inv := h hf
+        exact inv.val ()
+
+
+
 
   /--
   info: 'choice_from_surjective_right_inverse' does not depend on any axioms
@@ -256,6 +284,14 @@ section hw
   #guard_msgs in
   #print axioms choice_from_surjective_right_inverse
 
+
+  #check Quot.lift
+  #print Quot.lift
+  #check Quot.sound
+  #check Quot.ind
+  #print Quot.ind
+  #print Quot.sound
+  #check congrArg
 
   inductive step : List Bool → List Bool → Prop where
   | cancel (u v : List Bool) : step (u ++ false :: true :: v) (u ++ v)
@@ -268,25 +304,91 @@ section hw
 
   -- Lift list contactenation to B
   instance : Mul B where
-    mul := sorry
+    mul := by
+      intro x y
+      let appendList (v : List Bool) : B → B :=
+        Quot.lift
+          (λ u : List Bool => Quot.mk step (u ++ v))
+          (by
+            intro a b h
+            cases h with
+            | cancel r t =>
+                apply Quot.sound
+                simp only [List.append_assoc, List.cons_append]
+                exact step.cancel r (t ++ v)
+          )
+      let mulX : B → B :=
+      Quot.lift
+        (fun v : List Bool => appendList v x)
+        (by
+          intro v v' hv
+          induction x using Quot.ind with
+          | mk u =>
+            cases hv with
+            | cancel r t =>
+              apply Quot.sound
+              simp only [← List.append_assoc]
+              exact step.cancel (u ++ r) t)
+      exact mulX y
+  #print Mul
+
 
   example (x y z : B) : x * y * z = x * (y * z) := by
-    sorry
+    apply Quot.ind (q := x)
+    intro u
+    apply Quot.ind (q := y)
+    intro v
+    apply Quot.ind (q := z)
+    intro w
+    exact congrArg (Quot.mk step) (List.append_assoc u v w)
 
   example (x : B) : x * 1 = x := by
-    sorry
+    apply Quot.ind (q := x)
+    intro u
+    exact congrArg (Quot.mk step) (List.append_nil u)
 
   example (x : B) : 1 * x = x := by
-    sorry
+    apply Quot.ind (q := x)
+    intro u
+    exact congrArg (Quot.mk step) (List.nil_append u)
+
 
   def L : B := Quot.mk step [false]
   def R : B := Quot.mk step [true]
 
   example : L * R = 1 := by
-    sorry
+    apply Quot.sound
+    exact step.cancel [] []
+
+  def auxCounter : List Bool → Nat → Nat
+    | [], n => n
+    | false :: xs, n => auxCounter xs (n + 1)
+    | true :: xs, n => auxCounter xs n.pred
+
+  theorem eqCounter (u v : List Bool) : ∀ n : Nat,
+    auxCounter (u ++ (false :: true :: v)) n = auxCounter (u ++ v) n := by
+      induction u with
+      | nil => intro n; rfl
+      | cons b t ih =>
+        intro n
+        cases b with
+        | false => exact ih (n + 1)
+        | true => exact ih n.pred
+
 
   example : R * L ≠ 1 := by
-    sorry
+    apply Ne.intro
+    intro h
+    let f : B → Nat := Quot.lift (λ xs ↦ auxCounter xs 0)
+      (by
+        intro a b h
+        cases h with
+        | cancel u v => exact eqCounter u v 0
+      )
+    have he : f (R * L) = f 1 := congrArg f h
+    have one_zeroEq : 1 ≠  0 := by exact Nat.one_ne_zero
+    exact one_zeroEq he
+
 
   instance : Pow B Nat where
     pow :=
@@ -295,11 +397,100 @@ section hw
         | n + 1 => (pow' b n) * b
       pow'
 
+  theorem powList (b : Bool) (n : Nat) :
+    (show B from Quot.mk step [b]) ^ n =
+      Quot.mk step (List.replicate n b) := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      let a : B := Quot.mk step [b]
+      have h : a ^ n * a = Quot.mk step (List.replicate n b ++ [b]) :=
+        congrArg (λ z : B ↦ z * a) ih
+      rw [List.replicate_succ']
+      exact h
+
+  theorem listTFForm (xs : List Bool) :
+      ∃ m n : Nat, Quot.mk step xs =
+        Quot.mk step (List.replicate m true ++ List.replicate n false) := by
+    induction xs with
+    | nil => exact ⟨0, 0, rfl⟩
+    | cons b xs ih =>
+      cases ih with
+      | intro m hm =>
+        cases hm with
+        | intro n h =>
+          have hb : Quot.mk step (b :: xs) =
+              Quot.mk step (b :: (List.replicate m true ++ List.replicate n false)) :=
+            congrArg (fun z : B => (show B from Quot.mk step [b]) * z) h
+          cases b with
+          | true => exact ⟨m + 1, n, hb⟩
+          | false =>
+            cases m with
+            | zero => exact ⟨0, n + 1, hb⟩
+            | succ m =>
+              exact ⟨m, n, hb.trans
+                (Quot.sound (step.cancel [] (List.replicate m true ++ List.replicate n false)))⟩
+
   example (x : B) : ∃ m n : Nat, x = R ^ m * L ^ n := by
-    sorry
+    apply Quot.ind (q := x)
+    intro xs
+    cases listTFForm xs with
+    | intro m hm =>
+      cases hm with
+      | intro n h =>
+        apply Exists.intro m
+        apply Exists.intro n
+        have hR : R ^ m = Quot.mk step (List.replicate m true) := powList true m
+        have hL : L ^ n = Quot.mk step (List.replicate n false) := powList false n
+        rw [hR, hL]
+        exact h
+
+  def precalcList : Bool → Nat × Nat → Nat × Nat
+  | true, (m, n) => (m + 1, n)
+  | false, (0, n) => (0, n + 1)
+  | false, (m + 1, n) => (m, n)
+
+  def wordCounts : List Bool → Nat × Nat
+  | [] => (0, 0)
+  | b :: xs => precalcList b (wordCounts xs)
+
+  theorem wordCounts_verify (m n : Nat) : wordCounts (List.replicate m true ++ List.replicate n false)
+  = (m, n) := by
+    induction m with
+    | zero =>
+      simp only [List.replicate_zero, List.nil_append]
+      induction n with
+      | zero => rfl
+      | succ n ih =>
+          simp only [List.replicate_succ, wordCounts, ih, precalcList]
+    | succ m ih =>
+        simp only [List.replicate_succ, List.cons_append, wordCounts, ih, precalcList]
+
+  theorem wordCounts_cancel (u v : List Bool) :
+      wordCounts (u ++ (false :: true :: v)) = wordCounts (u ++ v) := by
+    induction u with
+    | nil =>
+      simp only [List.nil_append, wordCounts]
+      rfl
+    | cons b u ih =>
+      exact congrArg (precalcList b) ih
+
 
   example (m n m' n' : Nat) :
       R ^ m * L ^ n = R ^ m' * L ^ n' →
       m = m' ∧ n = n' := by
-    sorry
+      intro h
+      let counts : B → Nat × Nat := Quot.lift wordCounts (by
+        intro xs ys hs
+        cases hs with
+        | cancel u v => exact wordCounts_cancel u v)
+      have hcounts (a b : Nat) : counts (R ^ a * L ^ b) = (a, b) := by
+        have hR : R ^ a = Quot.mk step (List.replicate a true) := powList true a
+        have hL : L ^ b = Quot.mk step (List.replicate b false) := powList false b
+        rw [hR, hL]
+        exact wordCounts_verify a b
+      have hp := congrArg counts h
+      rw [hcounts m n, hcounts m' n'] at hp
+      exact ⟨congrArg Prod.fst hp, congrArg Prod.snd hp⟩
+
 end hw

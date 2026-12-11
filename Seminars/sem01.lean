@@ -243,17 +243,18 @@ def id4.{u} {α : Type u} (x : α) : α := x
 -/
 
 #check sorry
-
 section hw
   variable (α β γ δ : Type)
 
   -- Define any functions with the following types.
   -- If you can't, explain why
 
-  def ex1 : α → β → α := sorry
-  def ex2 : (α → β → γ) → β → α → γ := sorry
-  def ex3 : (α → (β → γ)) → (α → β) → α → γ := sorry
-  def ex4 : ((α → β) → γ) → (β → γ → δ) → (α → β) → α → δ := sorry
-  def ex5 : (α → β) → β → α := sorry
+  def ex1 : α → β → α := λ x _ ↦ x
+  def ex2 : (α → β → γ) → β → α → γ := λ ex1 x y ↦ ex1 y x
+  def ex3 : (α → (β → γ)) → (α → β) → α → γ := λ h g a ↦ h a (g a)
+  def ex4 : ((α → β) → γ) → (β → γ → δ) → (α → β) → α → δ :=  λ f g h a ↦ (g (h a)) (f h)
+  def ex5 : (α → β) → β → α := sorry -- we can't define such function.
+  -- suppose we're given f: α → β, our goal is to produce α. To use f we alredy need an α, contradiction with type (α → β) → β → α.
+
 
 end hw

@@ -259,20 +259,77 @@ section hw
   /- Define the type of propositional formulas:
     if φ and ψ are formulas, so are φ → ψ -/
   inductive Form : Type where
+    | var : Var → Form
+    | imp : Form → Form → Form
 
   /- Define a boolean evaluation of a formula -/
-  def eval (v : Var → Bool) (φ : Form) : Bool := sorry
+  def eval (v : Var → Bool) (φ : Form) : Bool :=
+    match φ with
+    | Form.var x => v x
+    | Form.imp α β => Bool.or (Bool.not (eval v α)) (eval v β)
 
 
   /- Define an interpretation of a formula as Prop -/
-  def interp (v : Var → Prop) (φ : Form) : Prop := sorry
+  def interp (v : Var → Prop) (φ : Form) : Prop :=
+    match φ with
+    | Form.var x => v x
+    | Form.imp α β => interp v α → interp v β
+
+
+  theorem aux (v : Var → Bool) (φ : Form) :
+    interp (λ x ↦ v x = true) φ ↔ eval v φ = true :=
+  match φ with
+  | Form.var _ =>
+      ⟨λ h ↦ h, λ h ↦ h⟩
+  | Form.imp α β =>
+      match aux v α, aux v β with
+      | Iff.intro toBoolα toPropα, Iff.intro toBoolβ toPropβ =>
+          Iff.intro
+            (λ h ↦
+              show Bool.or (Bool.not (eval v α)) (eval v β) = true from
+                match ha : eval v α, hb : eval v β with
+                | false, false => rfl
+                | false, true  => rfl
+                | true, true   => rfl
+                | true, false =>
+                    False.elim
+                      (Bool.false_ne_true
+                        (hb.symm.trans
+                          (toBoolβ (h (toPropα ha))))))
+            (λ h hα ↦
+              let hBool :
+                  Bool.or (Bool.not (eval v α)) (eval v β) = true := h
+              match ha : eval v α, hb : eval v β with
+              | false, false =>
+                  False.elim
+                    (Bool.false_ne_true
+                      (ha.symm.trans (toBoolα hα)))
+              | false, true =>
+                  toPropβ hb
+              | true, true =>
+                  toPropβ hb
+              | true, false =>
+                  let hEval :
+                      Bool.or (Bool.not (eval v α)) (eval v β) = false :=
+                    (congrArg
+                      (λ a ↦ Bool.or (Bool.not a) (eval v β))
+                      ha).trans
+                        (congrArg
+                          (λ b ↦ Bool.or (Bool.not true) b)
+                          hb)
+                  False.elim
+                    (Bool.false_ne_true (hEval.symm.trans hBool)))
+
 
   /- If every interpretation of a formula is provable,
     than formula is tautological -/
   theorem correct (φ : Form) :
     (∀ (v : Var → Prop), interp v φ) →
-    (∀ (v : Var → Bool), eval v φ = true) := by
-    sorry
+    (∀ (v : Var → Bool), eval v φ = true) :=
+      λ h v ↦
+      match aux v φ with
+      | Iff.intro toBool _ =>
+            toBool (h (λ x ↦ v x = true))
 
   /- Prove the other direction in classical logic -/
   theorem complete
@@ -281,5 +338,20 @@ section hw
     (h : ∀ p : Prop, p ↔ decide p = true) :
       (∀ (v : Var → Bool), eval v φ = true) →
       (∀ (v : Var → Prop), interp v φ) := by
-    sorry
+        intro hP v
+        let vBool : Var → Bool := λ x ↦ decide (v x) -- eval decide(v x)
+        have hv : eval vBool φ = true := hP vBool
+        have hInterp : interp (λ x ↦ vBool x = true) φ :=
+        match aux vBool φ with
+        | Iff.intro toBool toProp => toProp hv
+        have hVars : ∀ x : Var, v x ↔ vBool x = true := by
+          intro x
+          exact h (v x)
+
+        have hVal : v = (fun x => vBool x = true) := by
+          funext x
+          exact propext (hVars x)
+
+        rw [hVal]
+        exact hInterp
 end hw
